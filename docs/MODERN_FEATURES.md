@@ -39,6 +39,9 @@ AI key or Telegram Premium. Every command also shows up in `.help`.
 | `.capsule <when> <text>` | Time-capsule message delivered to this chat up to a year later | `remind.py` |
 | `.kitty [on\|off\|pet\|treat\|name\|coat\|public\|notify\|stats\|reset]` | Pixel cat that follows your life: eats LeetCode problems, sulks when the streak breaks, sleeps on your keyboard at 2-5 AM, grows kitten → legend | `kitty.py` |
 | `.livepfp [on\|off\|scene\|preview\|now\|every\|shuffle]` | Living profile photo: pixel city with a lit window per problem solved today, streak beacon, real Addis sky/moon/weather, sleeps when you're offline, Kitty on the roof | `livepfp.py` |
+| `.remember [-p] [-ai] [note]` | Second brain: reply to any message and/or write text. The AI titles, summarizes, tags and files it (who said it, which chat), learns people ("my boss" = Biruk), and turns dates into reminders. Works without AI too | `remember.py` |
+| `.recall <question>` | Ask your memories in plain words, English or Amharic ("what did my boss ask me?", "የሃና ልደት መቼ ነው?"). Answers cite `#ids` with links to the original message | `remember.py` |
+| `.mem [list\|show\|del\|due\|remind\|people\|rel\|auto\|ai\|reindex\|export\|import]` | Browse and manage memories, people, reminders, the AI order and auto-save | `remember.py` |
 
 Times are parsed and shown in Africa/Addis_Ababa time (`10m`, `1h30m`, `18:30`,
 `6pm`, `tomorrow 9am`).
@@ -48,9 +51,46 @@ parsing), `ethiocal.py` (Ethiopian calendar, Ge'ez numerals, holidays), `kittych
 `wrapped_card.py` (Pillow rendering), `kittylife.py` (live signals: online status,
 Open-Meteo weather, LeetCode solves and streak), `kittypet.py` (Kitty's simulation,
 no Telegram code), `pixelscene.py` (80x80 pixel-art city, sprites, status card) and
-`kittystore.py` (glue between them).
+`kittystore.py` (glue between them), and the knowledge base: `brain_dates.py` (date
+phrases → dates, no AI), `brain_store.py` (Supabase tables and searches) and `brain_core.py`
+(save, recall, reminders).
+
+## Knowledge base (`.remember` / `.recall` / `.mem`)
+
+How a save works (`brain_core.save_memory`):
+1. The command keeps both the replied message and your note (`.remember` replying to your
+   boss + "I need to do this on november 30"). Voice notes are transcribed with Groq Whisper.
+2. An AI reads it and returns title, summary, category (13 fixed ones), tags, people, and the
+   date *phrase*. Dates are computed by `brain_dates.py`, never by the AI. A date in your note
+   wins, and relative words ("tomorrow", "ነገ") count from when the message was sent.
+3. The text is embedded (NVIDIA `nemotron-3.5-embed-1b`, 1024-d; the same model on OpenRouter
+   is the fallback) and stored in Supabase with a full-text index and a trigram index.
+4. Deadlines, events and birthdays get reminders: Telegram scheduled messages in Saved
+   Messages, so `.reminders` / `.unremind` see them too. Yearly ones (Ethiopian or
+   Gregorian) are re-planned every 6 hours, 40 days ahead.
+
+How a question works (`brain_core.recall`): a small AI call (or rules) turns the question
+into keywords, people, categories and a time range. Four searches run in parallel (meaning,
+keywords, fuzzy names, filters, 15-30 rows each), get fused with reciprocal rank fusion, and
+only the best 12 (within ~6500 characters) go to the AI that writes the answer. The data can
+grow without the prompt growing.
+
+Failover: the knowledge base has its own AI order, default
+`groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-120b, nvidia, openrouter, mistral` (Qwen and
+GPT-OSS read Amharic correctly; NVIDIA's Nemotron does not). A failing provider is benched
+(bad key 6 h, rate limit 2 min, other errors 1-30 min) and the next one answers. If every AI
+is down, saving uses rules and recall shows the best search matches. A job enriches the
+rules-only saves every 15 min once an AI is back. `-p` saves a memory that no AI ever sees
+(keyword search only).
+
+Settings: `BRAIN_AI_ORDER` (env or `.mem ai ...`, entries are `provider` or `provider:model`),
+`BRAIN_<PROVIDER>_MODEL`, `BRAIN_TABLE_PREFIX` (default `brain_`). Tables: `brain_items`,
+`brain_reminders`, `brain_people` (pgvector and pg_trgm are used when available; the bot
+creates them). The router (`ai_assistant/router.py`) and embeddings
+(`ai_assistant/embeddings.py`) can be reused by other features.
 
 Settings are stored in the `globals` table: `AUTOREACT_RULES`, `BDWISH_MODE`,
 `BDWISH_MSG`, `BDWISH_SENT`, `BDWISH_LAST`, `BDAY_CACHE`, `COUNTDOWNS`,
-`KW_STATE`, `BIZ_STATE`, `ANTIDELETE`. Kitty and the living photo keep their state in
-`kitty_kv` (`KITTY_PET`, `LIVEPFP`). Both are off until you turn them on.
+`KW_STATE`, `BIZ_STATE`, `ANTIDELETE`. Kitty, the living photo and the knowledge base keep
+their state in `kitty_kv` (`KITTY_PET`, `LIVEPFP`, `BRAIN_AUTO`, `BRAIN_AI_ORDER`,
+`BRAIN_LEGACY_IMPORTED`). Both are off until you turn them on.
