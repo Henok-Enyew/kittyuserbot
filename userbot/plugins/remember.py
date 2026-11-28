@@ -1,6 +1,6 @@
 # Your second brain: save anything, ask about it later, get reminded on time.
 #
-#   .remember <text>               save a thought            (.remember Hana's birthday is Tahsas 12)
+#   .remember <text>               save a thought            (.remember Etsub's birthday is Tahsas 12)
 #   .remember [note]   (reply)     save someone's message    (reply to your boss: .remember do this by nov 30)
 #   .save / .note                  same command as .remember, other names
 #   .recall <question>             ask your memories          (.recall what did my boss ask me to do?)
@@ -288,7 +288,7 @@ def _remember_info(name: str) -> dict:
         },
         "usage": [f"{cmd} <text>", f"{cmd} [note]  (reply)", f"{cmd} -p <text>", f"{cmd} -ai <topic> <note>"],
         "examples": [
-            f"{cmd} Hana's birthday is Tahsas 12",
+            f"{cmd} Etsub's birthday is Tahsas 12",
             f"{cmd} I need to do this on november 30  (reply to your boss)",
             f"{cmd}  (reply to a voice note)",
             f"{cmd} -p wifi password is ...",
@@ -393,7 +393,7 @@ async def recall_cmd(event):
         reply = await event.get_reply_message()
         question = (reply.message or "").strip()[:300] if reply else ""
     if not question:
-        return await edit_delete(event, f"`Ask something: {_h()}recall when is Hana's birthday?`", 8)
+        return await edit_delete(event, f"`Ask something: {_h()}recall when is Etsub's birthday?`", 8)
     in_private = await _begin(event, "🧠 Thinking…")
     try:
         res = await brain.recall(question)
@@ -432,7 +432,7 @@ async def recall_cmd(event):
             "import": "copy the old owner notes in (done once automatically)",
         },
         "usage": ["{tr}mem", "{tr}mem <option>"],
-        "examples": ["{tr}mem due", "{tr}mem list birthday", "{tr}mem rel Hana girlfriend", "{tr}mem remind 12 friday 8am"],
+        "examples": ["{tr}mem due", "{tr}mem list birthday", "{tr}mem rel Etsub girlfriend", "{tr}mem remind 12 friday 8am"],
     },
 )
 async def mem_cmd(event):

@@ -40,7 +40,7 @@ AI key or Telegram Premium. Every command also shows up in `.help`.
 | `.kitty [on\|off\|pet\|treat\|name\|coat\|public\|notify\|stats\|reset]` | Pixel cat that follows your life: eats LeetCode problems, sulks when the streak breaks, sleeps on your keyboard at 2-5 AM, grows kitten → legend | `kitty.py` |
 | `.livepfp [on\|off\|scene\|preview\|now\|every\|shuffle]` | Living profile photo: pixel city with a lit window per problem solved today, streak beacon, real Addis sky/moon/weather, sleeps when you're offline, Kitty on the roof | `livepfp.py` |
 | `.remember [-p] [-ai] [note]` (or `.save`, `.note`) | Second brain: reply to any message and/or write text. The AI titles, summarizes, tags and files it (who said it, which chat), learns people ("my boss" = Biruk), and turns dates into reminders. Works without AI too | `remember.py` |
-| `.recall <question>` | Ask your memories in plain words, English or Amharic ("what did my boss ask me?", "የሃና ልደት መቼ ነው?"). Answers cite `#ids` with links to the original message | `remember.py` |
+| `.recall <question>` | Ask your memories in plain words, English or Amharic ("what did my boss ask me?", "የእፁብ ልደት መቼ ነው?"). Answers cite `#ids` with links to the original message | `remember.py` |
 | `.mem [list\|show\|del\|due\|remind\|people\|rel\|auto\|ai\|reindex\|export\|import]` | Browse and manage memories, people, reminders, the AI order and auto-save | `remember.py` |
 
 Times are parsed and shown in Africa/Addis_Ababa time (`10m`, `1h30m`, `18:30`,
