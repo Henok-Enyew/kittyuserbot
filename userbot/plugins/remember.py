@@ -2,6 +2,7 @@
 #
 #   .remember <text>               save a thought            (.remember Hana's birthday is Tahsas 12)
 #   .remember [note]   (reply)     save someone's message    (reply to your boss: .remember do this by nov 30)
+#   .save / .note                  same command as .remember, other names
 #   .recall <question>             ask your memories          (.recall what did my boss ask me to do?)
 #   .mem ...                       list / show / del / due / remind / people / rel / auto / ai / reindex / export
 #
@@ -261,11 +262,15 @@ def _recall_card(res: brain.RecallResult) -> str:
 # ───────────────────────────── .remember ─────────────────────────────
 
 
-@catub.cat_cmd(
-    pattern=r"remember(?:\s+([\s\S]+))?$",
-    command=("remember", plugin_category),
-    info={
-        "header": "Save anything to your second brain: a thought, or someone's message.",
+REMEMBER_NAMES = ("remember", "save", "note")  # three names, one command (registered below)
+
+
+def _remember_info(name: str) -> dict:
+    """.help text for one of the names; usage and examples use the name that was looked up."""
+    others = " and ".join(f".{n}" for n in REMEMBER_NAMES if n != name)
+    cmd = "{tr}" + name
+    return {
+        "header": f"Save anything to your second brain: a thought, or someone's message. Same as {others}.",
         "description": (
             "Reply to a message to save it (with who sent it, where, when, and a link). Add a note after the "
             "command and it is saved together with the message: the note wins for dates, so replying to your "
@@ -279,19 +284,19 @@ def _recall_card(res: brain.RecallResult) -> str:
         ),
         "flags": {
             "-p": "private: never sent to any AI, keyword search only",
-            "-ai": "also keep it as an owner note for the AI chat (.ask, auto-reply): .remember -ai <topic> <note>",
+            "-ai": f"also keep it as an owner note for the AI chat (.ask, auto-reply): .{name} -ai <topic> <note>",
         },
-        "usage": ["{tr}remember <text>", "{tr}remember [note]  (reply)", "{tr}remember -p <text>",
-                  "{tr}remember -ai <topic> <note>"],
+        "usage": [f"{cmd} <text>", f"{cmd} [note]  (reply)", f"{cmd} -p <text>", f"{cmd} -ai <topic> <note>"],
         "examples": [
-            "{tr}remember Hana's birthday is Tahsas 12",
-            "{tr}remember I need to do this on november 30  (reply to your boss)",
-            "{tr}remember  (reply to a voice note)",
-            "{tr}remember -p wifi password is ...",
-            "{tr}remember -ai John prefers WhatsApp, not calls",
+            f"{cmd} Hana's birthday is Tahsas 12",
+            f"{cmd} I need to do this on november 30  (reply to your boss)",
+            f"{cmd}  (reply to a voice note)",
+            f"{cmd} -p wifi password is ...",
+            f"{cmd} -ai John prefers WhatsApp, not calls",
         ],
-    },
-)
+    }
+
+
 async def remember_cmd(event):
     "Save a memory."
     raw = (event.pattern_match.group(1) or "").strip()
@@ -335,6 +340,14 @@ async def remember_cmd(event):
         return await _show(event, in_private, f"❌ Couldn't save: <code>{esc(str(e)[:300])}</code>")
     await _show(event, in_private, _save_card(res, bool(persona_topic)))
 
+
+
+for _name in REMEMBER_NAMES:
+    catub.cat_cmd(
+        pattern=rf"{_name}(?:\s+([\s\S]+))?$",
+        command=(_name, plugin_category),
+        info=_remember_info(_name),
+    )(remember_cmd)
 
 async def _legacy_delete(event, topic: str):
     removed = ai_state.delete_owner_note(topic)

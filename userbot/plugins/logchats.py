@@ -115,13 +115,14 @@ async def log_tagged_messages(event):
 
 
 @catub.cat_cmd(
-    pattern="save(?:\s|$)([\s\S]*)",
-    command=("save", plugin_category),
+    pattern=r"logmsg(?:\s|$)([\s\S]*)",
+    command=("logmsg", plugin_category),
     info={
         "header": "To log the replied message to bot log group so you can check later.",
         "description": "Set PRIVATE_GROUP_BOT_API_ID in vars for functioning of this",
         "usage": [
-            "{tr}save",
+            "{tr}logmsg  (reply)",
+            "{tr}logmsg <text>",
         ],
     },
 )
