@@ -41,7 +41,7 @@ AI key or Telegram Premium. Every command also shows up in `.help`.
 | `.livepfp [on\|off\|scene\|preview\|now\|every\|shuffle]` | Living profile photo: pixel city with a lit window per problem solved today, streak beacon, real Addis sky/moon/weather, sleeps when you're offline, Kitty on the roof | `livepfp.py` |
 | `.remember [-p] [-ai] [note]` (or `.save`, `.note`) | Second brain: reply to any message and/or write text. The AI titles, summarizes, tags and files it (who said it, which chat), learns people ("my boss" = Biruk), and turns dates into reminders. Works without AI too | `remember.py` |
 | `.recall <question>` | Ask your memories in plain words, English or Amharic ("what did my boss ask me?", "የእፁብ ልደት መቼ ነው?"). Answers cite `#ids` with links to the original message | `remember.py` |
-| `.mem [list\|show\|del\|due\|remind\|people\|rel\|auto\|ai\|reindex\|export\|import]` | Browse and manage memories, people, reminders, the AI order and auto-save | `remember.py` |
+| `.mem [list\|show\|del\|due\|remind\|people\|rel\|forget\|auto\|ai\|reindex\|export\|import]` | Browse and manage memories, people, reminders, the AI order and auto-save | `remember.py` |
 
 Times are parsed and shown in Africa/Addis_Ababa time (`10m`, `1h30m`, `18:30`,
 `6pm`, `tomorrow 9am`).
@@ -67,7 +67,8 @@ How a save works (`brain_core.save_memory`):
    is the fallback) and stored in Supabase with a full-text index and a trigram index.
 4. Deadlines, events and birthdays get reminders: Telegram scheduled messages in Saved
    Messages, so `.reminders` / `.unremind` see them too. Yearly ones (Ethiopian or
-   Gregorian) are re-planned every 6 hours, 40 days ahead.
+   Gregorian) are re-planned every 6 hours, 40 days ahead. "Remind me at 10 to ..." fires at 10. A reminder row set to
+   `retire` in the database has its Telegram copy deleted at the next planner run.
 
 How a question works (`brain_core.recall`): a small AI call (or rules) turns the question
 into keywords, people, categories and a time range. Four searches run in parallel (meaning,

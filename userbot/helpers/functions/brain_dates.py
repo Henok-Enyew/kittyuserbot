@@ -114,7 +114,35 @@ def _normalize(text: str) -> str:
 
 _T_AMPM = re.compile(r"(?<![\d:/.])(?:at\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])")
 _T_24 = re.compile(r"(?<![\d:/.])(?:at\s*)?([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
-_T_AT = re.compile(r"\bat\s+(\d{1,2})(?![\d:/.])\b(?!\s*(?:days?|weeks?|months?|years?|%))")
+_T_AT = re.compile(
+    r"(?:\b(?:at|around|about)\s+|@\s*)(\d{1,2})(?![\d:/.])\b"
+    r"(?!\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|%))"
+)
+# "10 in the morning", "7 in the evening", "9 tonight", "10 o'clock"
+_HALF_OF_DAY = {"morning": "am", "afternoon": "pm", "evening": "pm", "night": "pm", "tonight": "pm",
+                "ጠዋት": "am", "ከሰዓት": "pm", "ከሰአት": "pm", "ማታ": "pm", "ምሽት": "pm"}
+_T_PART = re.compile(
+    r"(?<![\d:/.])(\d{1,2})(?:[:.](\d{2}))?\s*(?:o'?clock\s*)?(?:(?:in the|at|this)\s+)?"
+    r"(morning|afternoon|evening|tonight|night)(?![a-z])"
+)
+_T_OCLOCK = re.compile(r"(?<![\d:/.])(\d{1,2})\s*o'?clock")
+
+
+def _half_of_day(s: str):
+    """'am' / 'pm' when the text names a part of the day, else None."""
+    for word, half in _HALF_OF_DAY.items():
+        if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", s):
+            return half
+    return None
+
+
+def _clock(hour: int, half):
+    """12-hour clock + am/pm (or a guess: 1-7 means PM, as in "at 3") -> 24-hour hour."""
+    if half == "am":
+        return hour % 12
+    if half == "pm":
+        return hour % 12 + 12
+    return (hour + 12 if hour <= 7 else hour) % 24
 
 
 def find_time(s: str):
@@ -129,12 +157,17 @@ def find_time(s: str):
     m = _T_24.search(s)
     if m:
         return int(m.group(1)), int(m.group(2)), m.group(0).strip()
-    m = _T_AT.search(s)
+    m = _T_PART.search(s)
+    if m:
+        hour, minute = int(m.group(1)), int(m.group(2) or 0)
+        if 1 <= hour <= 12 and minute < 60:
+            return _clock(hour, _HALF_OF_DAY[m.group(3)]), minute, m.group(0).strip()
+    m = _T_AT.search(s) or _T_OCLOCK.search(s)
     if m:
         hour = int(m.group(1))
         if 1 <= hour <= 12:
-            # "at 3" means 3 PM in normal life; "at 9" means 9 AM.
-            return (hour + 12 if hour <= 7 else hour) % 24, 0, m.group(0).strip()
+            # "tomorrow morning at 10" -> 10 AM, "tonight at 9" -> 9 PM, plain "at 3" -> 3 PM
+            return _clock(hour, _half_of_day(s)), 0, m.group(0).strip()
     for word in sorted(_TIME_WORDS, key=len, reverse=True):
         if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", s):
             hour, minute = _TIME_WORDS[word]
@@ -279,7 +312,7 @@ def _relative_candidates(s: str, base: datetime):
     for pat, days in table:
         for m in re.finditer(rf"(?<!\w)(?:{pat})(?!\w)", s):
             out.append((m.start(), today + timedelta(days=days), None, m.group(0)))
-    for m in re.finditer(r"(?<!\w)(?:in|after|within)\s+(\d{1,3}|a|an|one|two|three)\s+([a-z]+)(?:\s+from now)?|(?<!\w)(\d{1,3})\s+([a-z]+)\s+from now", s):
+    for m in re.finditer(r"(?<!\w)(?:in|after|within)\s+(?:about\s+|around\s+|like\s+|just\s+)?(\d{1,3}|a|an|one|two|three)\s+([a-z]+)(?:\s+from now)?|(?<!\w)(\d{1,3})\s+([a-z]+)\s+from now", s):
         num = m.group(1) or m.group(3)
         unit = m.group(2) or m.group(4)
         if unit not in _UNITS:

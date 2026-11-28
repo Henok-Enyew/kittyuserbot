@@ -425,6 +425,7 @@ async def recall_cmd(event):
             "remind <id> <when>": "add your own reminder: remind 12 tomorrow 9am",
             "people": "people it knows and their relations",
             "rel <name> <relation>": "teach a relation: rel Biruk boss (or reply: rel boss)",
+            "forget <name>": "remove a person it learned (memories stay)",
             "auto on / off": "also save what you forward to Saved Messages, and notes there with #kb",
             "ai [order]": "AI status, or set the order: ai groq:qwen/qwen3.8-27b,nvidia,openrouter",
             "reindex": "enrich and index anything still pending, now",
@@ -596,7 +597,7 @@ async def _mem_people(event, arg):
         rel = f" — <i>{esc(p['relation'])}</i>" if p.get("relation") else ""
         aka = f" (aka {esc(', '.join(p['aliases'][:3]))})" if p.get("aliases") else ""
         lines.append(f"• {esc(p['name'])}{aka}{rel}")
-    lines.append(f"\n<i>{_h()}mem rel &lt;name&gt; &lt;relation&gt; to teach one</i>")
+    lines.append(f"\n<i>{_h()}mem rel &lt;name&gt; &lt;relation&gt; to teach one · {_h()}mem forget &lt;name&gt;</i>")
     return "\n".join(lines)
 
 
@@ -617,6 +618,17 @@ async def _mem_rel(event, arg):
     person = await asyncio.to_thread(store.upsert_person, name, uid)
     await asyncio.to_thread(store.set_relation, person["id"], relation)
     return f"✨ {esc(person['name'])} = <b>{esc(relation or 'no relation')}</b>. Questions like \"my {esc(relation or '…')}\" now find them."
+
+
+async def _mem_forget(event, arg):
+    name = arg.strip(" =:")
+    if not name:
+        return f"Usage: <code>{_h()}mem forget Biruk</code>"
+    gone = await asyncio.to_thread(store.delete_person, name)
+    if not gone:
+        return f"No one called {esc(name)}. See <code>{_h()}mem people</code>."
+    return (f"🗑 Forgot <b>{esc(gone)}</b>. Memories that mention them stay "
+            f"(<code>{_h()}mem list {esc(gone)}</code>, <code>{_h()}mem del &lt;id&gt;</code>).")
 
 
 async def _mem_auto(event, arg):
@@ -682,7 +694,7 @@ async def _mem_import(event, arg):
 _MEM = {
     "overview": _mem_overview, "stats": _mem_overview, "list": _mem_list, "ls": _mem_list, "show": _mem_show,
     "del": _mem_del, "delete": _mem_del, "rm": _mem_del, "due": _mem_due, "agenda": _mem_due,
-    "remind": _mem_remind, "people": _mem_people, "rel": _mem_rel, "auto": _mem_auto, "ai": _mem_ai,
+    "remind": _mem_remind, "people": _mem_people, "rel": _mem_rel, "forget": _mem_forget, "auto": _mem_auto, "ai": _mem_ai,
     "reindex": _mem_reindex, "export": _mem_export, "import": _mem_import,
 }
 

@@ -439,6 +439,16 @@ def upsert_person(name: str, tg_id=None, relation=None, alias=None) -> dict:
         return dict(row)
 
 
+def delete_person(name: str):
+    """Forget a person by name or alias; returns the name removed, or None."""
+    with engine().begin() as conn:
+        row = conn.execute(text(
+            f"DELETE FROM {PEOPLE} WHERE id = (SELECT id FROM {PEOPLE} WHERE lower(name) = lower(:n) "
+            f"OR lower(:n) = ANY(SELECT lower(a) FROM unnest(aliases) a) ORDER BY (tg_id IS NULL) DESC LIMIT 1) "
+            f"RETURNING name"), {"n": (name or "").strip()}).first()
+    return row[0] if row else None
+
+
 def set_relation(person_id: int, relation):
     with engine().begin() as conn:
         conn.execute(text(f"UPDATE {PEOPLE} SET relation = :r, updated_at = now() WHERE id = :id"),
@@ -475,6 +485,13 @@ def reminders_to_schedule(until) -> list:
                    i.sender_name, i.link, i.chat_title, i.due_at, i.due_has_time, i.due_kind, i.category
             FROM {REMINDERS} r JOIN {ITEMS} i ON i.id = r.item_id
             WHERE r.status = 'planned' AND r.fire_at < :until ORDER BY r.fire_at"""), {"until": until}).fetchall()
+    return [dict(r) for r in rows]
+
+
+def reminders_with_status(status: str) -> list:
+    with engine().connect() as conn:
+        rows = conn.execute(text(f"SELECT id, item_id, fire_at, sched_msg_id FROM {REMINDERS} WHERE status = :s"),
+                            {"s": status}).fetchall()
     return [dict(r) for r in rows]
 
 

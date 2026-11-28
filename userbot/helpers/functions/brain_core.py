@@ -466,14 +466,29 @@ def build_fields(cap: Capture, und: Understanding, when, kind, people: list) -> 
 # ───────────────────────────── reminders ─────────────────────────────
 
 
-def plan_reminders(due: datetime, has_time: bool, kind: str, now: datetime) -> list:
-    """[(fire_at aware, label)] for a due date; only times still in the future."""
+_ASKS_REMINDER = re.compile(r"\b(?:remind|ping|alert|notify|wake)\s+me\b|\breminder\b|አስታውሰኝ|አስታውሺኝ|አስታውሰኚ", re.I)
+
+
+def asks_reminder(*texts) -> bool:
+    """True when the owner asked to be reminded ("remind me at 10 to ..."): fire at that time."""
+    return any(t and _ASKS_REMINDER.search(t) for t in texts)
+
+
+def plan_reminders(due: datetime, has_time: bool, kind: str, now: datetime, exact: bool = False) -> list:
+    """[(fire_at aware, label)] for a due date; only times still in the future.
+
+    exact: the owner said "remind me" with a time, so the reminder fires at that time,
+    like any reminder app (instead of a day and 2 hours before, which suits deadlines).
+    Yearly dates (birthdays) keep their own plan.
+    """
     due = due.astimezone(ADDIS_TZ)
     now = now.astimezone(ADDIS_TZ)
     d = due.date()
     at = lambda day, hh, mm: datetime.combine(day, time(hh, mm), tzinfo=ADDIS_TZ)
     clock = f"{due:%I:%M %p}".lstrip("0")
-    if kind in YEARLY_KINDS:
+    if exact and has_time and kind not in YEARLY_KINDS:
+        plan = [(due, f"now ({clock})")]
+    elif kind in YEARLY_KINDS:
         plan = [(at(d - timedelta(days=1), 20, 0), "tomorrow"), (at(d, 8, 0), "today")]
     elif kind == "event":
         plan = ([(at(d - timedelta(days=1), 20, 0), f"tomorrow at {clock}"), (due - timedelta(hours=1), "in 1 hour")]
@@ -577,8 +592,9 @@ async def cancel_scheduled(client, msg_ids) -> int:
     return len(ids)
 
 
-async def plan_item_reminders(item_id: int, due: datetime, has_time: bool, kind: str, occurrence=None) -> list:
-    plan = plan_reminders(due, has_time, kind, now_local())
+async def plan_item_reminders(item_id: int, due: datetime, has_time: bool, kind: str, occurrence=None,
+                              exact: bool = False) -> list:
+    plan = plan_reminders(due, has_time, kind, now_local(), exact)
     if plan:
         occ = occurrence or due.astimezone(ADDIS_TZ).date()
         await _db(store.add_reminders, item_id, [(f, label, occ) for f, label in plan])
@@ -604,9 +620,25 @@ async def plan_recurring() -> int:
     return n
 
 
+async def retire_reminders(client) -> int:
+    """Delete the Telegram copies of reminders marked 'retire', then mark them cancelled.
+
+    'retire' lets a fix made in the database (wrong text or time) take back a reminder
+    that Telegram already holds. If Telegram can't be reached, it is tried again next run.
+    """
+    rows = await _db(store.reminders_with_status, "retire")
+    ids = [r["sched_msg_id"] for r in rows if r.get("sched_msg_id")]
+    if not rows or (ids and (client is None or not await cancel_scheduled(client, ids))):
+        return 0
+    for r in rows:
+        await _db(store.mark_reminder, r["id"], "cancelled")
+    return len(rows)
+
+
 async def run_planner(client) -> int:
-    """Daily job: next year's birthdays, then schedule everything due soon."""
+    """Daily job: drop retired reminders, next year's birthdays, then schedule everything due soon."""
     await ensure_ready()
+    await retire_reminders(client)
     await plan_recurring()
     return await schedule_pending(client)
 
@@ -676,7 +708,7 @@ async def save_memory(cap: Capture, client=None) -> SaveResult:
 
     plan = []
     if when and kind:
-        plan = await plan_item_reminders(item_id, when.at, when.has_time, kind)
+        plan = await plan_item_reminders(item_id, when.at, when.has_time, kind, exact=asks_reminder(cap.text, cap.note))
         if plan:
             await schedule_pending(client, item_id)
     item = await _db(store.get_item, item_id)
@@ -744,7 +776,8 @@ async def backfill(client=None, limit: int = 8) -> tuple:
                 if (when.at if when else None) != old_due:
                     await cancel_scheduled(client, await _db(store.cancel_item_reminders, row["id"]))
                     if when and kind:
-                        await plan_item_reminders(row["id"], when.at, when.has_time, kind)
+                        await plan_item_reminders(row["id"], when.at, when.has_time, kind,
+                                                  exact=asks_reminder(cap.text, cap.note))
                 enriched += 1
         vector = None
         if caps.get("vector") and (fields or not row.get("embedded")):
