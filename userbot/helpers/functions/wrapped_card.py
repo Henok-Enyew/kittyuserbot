@@ -13,21 +13,20 @@
 #   render_overview(stats, "overview.jpg", "· 2026")   # numbers, charts, top words
 #   render_awards(stats, "awards.jpg")                 # awards / your people (None if too little data)
 #
-# Text is drawn with Product Sans; letters it lacks (Amharic) fall back to an
-# Ethiopic font when one is installed (fonts-sil-abyssinica in the Docker image).
+# Text is drawn with Product Sans; letters it lacks (Amharic) fall back to the
+# bundled Noto Sans Ethiopic (see fontmix.py).
 
-import glob
-import os
 import re
 from array import array
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from functools import lru_cache
 
 from PIL import Image, ImageDraw
 
-from .kittycard import FONT_BOLD, FONT_LIGHT, font, gradient
+from .fontmix import get_font, glyphs
+from .fontmix import runs as mixed_runs
+from .kittycard import FONT_BOLD, FONT_LIGHT, gradient
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+|t\.me/\S+", re.I)
 # Amharic words are short in letters (each letter is a syllable), so 2+ for Ethiopic, 3+ otherwise
@@ -488,70 +487,18 @@ WHITE = (255, 255, 255)
 DIM = (190, 196, 230)
 BAR = (129, 140, 248)
 INK = (20, 18, 48)
-_FALLBACKS = (
-    "/usr/share/fonts/truetype/abyssinica/AbyssinicaSIL-Regular.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansEthiopic-Bold.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansEthiopic-Regular.ttf",
-)
-
-
-@lru_cache(maxsize=1)
-def fallback_font_path():
-    """An installed font with Ethiopic letters, or None."""
-    for path in _FALLBACKS:
-        if os.path.exists(path):
-            return path
-    hits = []
-    for pat in ("/usr/share/fonts/**/*Ethiopic*.[ot]tf", "/usr/share/fonts/**/*Abyssinica*.[ot]tf"):
-        hits += glob.glob(pat, recursive=True)
-    hits.sort(key=lambda p: ("Serif" in p, "[" in p, p))  # prefer sans, static fonts
-    return hits[0] if hits else None
-
-
-@lru_cache(maxsize=8)
-def _glyphs(path) -> frozenset:
-    if not path:
-        return frozenset()
-    try:
-        from fontTools.ttLib import TTFont
-
-        return frozenset(TTFont(path, lazy=True).getBestCmap().keys())
-    except Exception:
-        return frozenset(range(32, 0x250))
-
-
-@lru_cache(maxsize=64)
-def _font(path, size):
-    return font(path, size)
-
-
 def _runs(text: str, primary: str) -> list:
-    """Split text into [(chunk, font path)] so each chunk uses a font that has its letters."""
-    fb = fallback_font_path()
-    has_p, has_f = _glyphs(primary), _glyphs(fb)
-    runs, cur, cur_path = [], "", None
-    for ch in text:
-        if ch == " ":
-            path = cur_path or primary
-        elif ord(ch) in has_p:
-            path = primary
-        elif ord(ch) in has_f:
-            path = fb
-        else:
-            continue  # emoji and other letters no font here can draw
-        if path != cur_path and cur:
-            runs.append((cur, cur_path))
-            cur = ""
-        cur_path = path
-        cur += ch
-    if cur:
-        runs.append((cur, cur_path))
-    return runs
+    """[(chunk, font path, weight)]: Amharic falls back to the bundled Ethiopic font (see fontmix)."""
+    return mixed_runs(text, primary, weight=700 if primary == FONT_BOLD else 400)
+
+
+def _rfont(run, size):
+    return get_font(run[1], size, run[2])
 
 
 def drawable(text: str, bold: bool = True) -> str:
     """The part of text the card can draw (no emoji), spaces tidied."""
-    return "".join(c for c, _p in _runs(" ".join(str(text or "").split()), FONT_BOLD if bold else FONT_LIGHT)).strip()
+    return "".join(r[0] for r in _runs(" ".join(str(text or "").split()), FONT_BOLD if bold else FONT_LIGHT)).strip()
 
 
 # ─────────────────────────────── canvas ───────────────────────────────
@@ -577,7 +524,7 @@ class _Canvas:
         self.draw = ImageDraw.Draw(self.img)
 
     def _width(self, runs, size) -> float:
-        return sum(self.draw.textlength(chunk, font=_font(path, size)) for chunk, path in runs)
+        return sum(self.draw.textlength(r[0], font=_rfont(r, size)) for r in runs)
 
     def width(self, txt, size, bold=True) -> float:
         return self._width(_runs(" ".join(str(txt or "").split()), FONT_BOLD if bold else FONT_LIGHT), size)
@@ -589,8 +536,8 @@ class _Canvas:
         runs = _runs(line, primary)
         width = self._width(runs, size)
         if max_w and width > max_w:
-            dots = "…" if ord("…") in _glyphs(primary) else "..."
-            chars = "".join(c for c, _p in runs)
+            dots = "…" if ord("…") in glyphs(primary) else "..."
+            chars = "".join(r[0] for r in runs)
             lo, hi = 0, len(chars)
             while lo < hi:  # longest prefix that fits with the dots
                 mid = (lo + hi + 1) // 2
@@ -605,11 +552,11 @@ class _Canvas:
             x -= width
         elif anchor[0] == "m":
             x -= width / 2
-        base = y + _font(primary, size).getmetrics()[0]
-        for chunk, path in runs:
-            fnt = _font(path, size)
-            self.draw.text((x, base), chunk, font=fnt, fill=fill, anchor="ls")
-            x += self.draw.textlength(chunk, font=fnt)
+        base = y + get_font(primary, size).getmetrics()[0]
+        for r in runs:
+            fnt = _rfont(r, size)
+            self.draw.text((x, base), r[0], font=fnt, fill=fill, anchor="ls")
+            x += self.draw.textlength(r[0], font=fnt)
         return width
 
     def wrap(self, txt, size, max_w, max_lines, bold=False) -> list:
