@@ -25,6 +25,10 @@ RUN pip install -r requirements.txt \
 # Pre-download the background-removal model so the first .rmbg isn't slow
 RUN python3 -c "from rembg import new_session; new_session('u2net')" || true
 
+# Amharic letters for picture cards (.wrapped). Its own layer so the pip layers above stay cached.
+RUN (apt-get update && apt-get install -y --no-install-recommends fonts-sil-abyssinica \
+        && rm -rf /var/lib/apt/lists/*) || echo "no Ethiopic font: cards will skip Amharic letters"
+
 COPY . .
 RUN mkdir -p /app/downloads
 

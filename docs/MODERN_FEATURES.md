@@ -20,7 +20,7 @@ AI key or Telegram Premium. Every command also shows up in `.help`.
 | `.snooze <2h\|tomorrow 8am\|forever\|off>` | Mute a chat until a time (Telegram unmutes it itself) | `chattools.py` |
 | `.find <words> [-n 50]` | Search all chats at once, results with tap-able links | `chattools.py` |
 | `.export [count] [txt]` | Export the chat to a Telegram-styled HTML (or txt) file in Saved Messages | `chattools.py` |
-| `.wrapped [count]` | "Chat Wrapped" recap image: top talkers, peak hours, streaks, top words, reply speed | `wrapped.py` |
+| `.wrapped [50k\|2026\|30d\|full] [-all]` | Chat Wrapped: two cards (stats, timeline, hours, top words; then awards like fastest replier, ghost, night owl, comedian, best duo, most loved message). Reads up to 1M messages with progress, `stop` ends early. `-all` covers every DM and group and goes to Saved Messages. Reply for one person | `wrapped.py` |
 | `.bdays [refresh]` | Upcoming birthdays of your contacts | `birthdays.py` |
 | `.bdwish remind\|auto\|off\|send\|msg` | Daily 08:00 birthday check; `auto` wishes people with the 🎉 effect | `birthdays.py` |
 | `.quiz [n] [category] [level]` | Native Telegram quiz polls from Open Trivia DB | `quiz.py` |
@@ -48,7 +48,7 @@ Times are parsed and shown in Africa/Addis_Ababa time (`10m`, `1h30m`, `18:30`,
 
 Shared helpers live in `userbot/helpers/functions/`: `kittytime.py` (time
 parsing), `ethiocal.py` (Ethiopian calendar, Ge'ez numerals, holidays), `kittychat.py` (names, links, message labels), `kittycard.py` and
-`wrapped_card.py` (Pillow rendering), `kittylife.py` (live signals: online status,
+`wrapped_card.py` (streaming stats + Pillow rendering, Amharic via an Ethiopic fallback font), `kittylife.py` (live signals: online status,
 Open-Meteo weather, LeetCode solves and streak), `kittypet.py` (Kitty's simulation,
 no Telegram code), `pixelscene.py` (80x80 pixel-art city, sprites, status card) and
 `kittystore.py` (glue between them), and the knowledge base: `brain_dates.py` (date
