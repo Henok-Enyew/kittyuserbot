@@ -21,6 +21,7 @@ AI key or Telegram Premium. Every command also shows up in `.help`.
 | `.find <words> [-n 50]` | Search all chats at once, results with tap-able links | `chattools.py` |
 | `.export [count] [txt]` | Export the chat to a Telegram-styled HTML (or txt) file in Saved Messages | `chattools.py` |
 | `.wrapped [50k\|2026\|30d\|full] [-all]` | Chat Wrapped: two cards (stats, timeline, hours, top words; then awards like fastest replier, ghost, night owl, comedian, best duo, most loved message). Reads up to 1M messages with progress, `stop` ends early. `-all` covers every DM and group and goes to Saved Messages. Reply for one person | `wrapped.py` |
+| `.recap [year\|all] [-here] [-fresh]` | Telegram Recap for your whole account: up to 12 story cards (cover with persona and your people's faces, messages per month or year, the hour and weekday you text most, longest streak and busiest day, your people with reply speed and who starts, group life with your share and who tags you, top words and emojis, Amharic share, media mix, reactions and most loved message, shout-outs, your channels' views, little numbers). Reads only your own messages; finished years are saved, so `all` reads a past year once. Cards go to Saved Messages unless `-here` | `recap.py` |
 | `.sttxt [-style] <text>` / `.stcr [-style] <text>` | Text stickers in 18 styles (comic, neon, fire, 3D, chrome, candy, gold, pixel, slime, glitch, ice, rainbow, chat bubble, story tag, highlighter, meme, color, gradient). Amharic and English mix freely. Pick by name or number (`-neon`, `-3`), or get a random fancy (`.sttxt`) / clean (`.stcr`) one; `-list` sends a picture of every style. Works on a reply | `stickerfun.py` |
 | `.bdays [refresh]` | Upcoming birthdays of your contacts | `birthdays.py` |
 | `.bdwish remind\|auto\|off\|send\|msg` | Daily 08:00 birthday check; `auto` wishes people with the 🎉 effect | `birthdays.py` |
@@ -49,7 +50,7 @@ Times are parsed and shown in Africa/Addis_Ababa time (`10m`, `1h30m`, `18:30`,
 
 Shared helpers live in `userbot/helpers/functions/`: `kittytime.py` (time
 parsing), `ethiocal.py` (Ethiopian calendar, Ge'ez numerals, holidays), `kittychat.py` (names, links, message labels), `kittycard.py` and
-`wrapped_card.py` (streaming stats + Pillow rendering), `stickertext.py` (the 18 sticker styles), `fontmix.py` (mixed English/Amharic text in images: letters a style font lacks are drawn with the bundled Noto Sans Ethiopic in `helpers/fonts`, SIL OFL), `kittylife.py` (live signals: online status,
+`wrapped_card.py` (streaming stats + Pillow rendering), `recap_stats.py` (mergeable per-year counters for `.recap`, cached as JSON) and `recap_cards.py` (the story cards, Archivo font in `helpers/fonts`, SIL OFL), `stickertext.py` (the 18 sticker styles), `fontmix.py` (mixed English/Amharic text in images: letters a style font lacks are drawn with the bundled Noto Sans Ethiopic in `helpers/fonts`, SIL OFL), `kittylife.py` (live signals: online status,
 Open-Meteo weather, LeetCode solves and streak), `kittypet.py` (Kitty's simulation,
 no Telegram code), `pixelscene.py` (80x80 pixel-art city, sprites, status card) and
 `kittystore.py` (glue between them), and the knowledge base: `brain_dates.py` (date

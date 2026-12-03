@@ -48,17 +48,19 @@ def glyphs(path) -> frozenset:
 
 
 @lru_cache(maxsize=512)
-def get_font(path, size: int, weight: int = None):
-    """Cached FreeTypeFont; weight picks the instance of a variable font (100-900)."""
+def get_font(path, size: int, weight: int = None, width: int = None):
+    """Cached FreeTypeFont; weight (100-900) and width (% of normal) pick a variable font's instance."""
     try:
         fnt = ImageFont.truetype(path, max(1, int(size)))
     except Exception:
         return ImageFont.load_default()
-    if weight:
+    if weight or width:
         try:
-            axes = fnt.get_variation_axes()
-            values = [max(a["minimum"], min(a["maximum"], weight)) if a["name"] in (b"Weight", "Weight")
-                      else a["default"] for a in axes]
+            want = {b"Weight": weight, "Weight": weight, b"Width": width, "Width": width}
+            values = []
+            for a in fnt.get_variation_axes():
+                v = want.get(a["name"])
+                values.append(a["default"] if v is None else max(a["minimum"], min(a["maximum"], v)))
             fnt.set_variation_by_axes(values)
         except Exception:
             pass  # not a variable font, or FreeType without variation support
