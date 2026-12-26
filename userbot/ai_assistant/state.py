@@ -1,7 +1,24 @@
 # State Management for AI Assistant
+import os
 import time
 from typing import Set, Dict, Optional, List
 from collections import defaultdict
+
+VALID_PROVIDERS = ("mistral", "nvidia", "groq", "openrouter")
+
+
+def _default_provider() -> str:
+    """Provider to start with: AI_PROVIDER from env/config if valid, else mistral."""
+    name = os.environ.get("AI_PROVIDER")
+    if not name:
+        try:
+            from userbot.Config import Config
+
+            name = getattr(Config, "AI_PROVIDER", None)
+        except Exception:
+            name = None
+    name = (name or "").strip().lower()
+    return name if name in VALID_PROVIDERS else "mistral"
 
 
 class AIState:
@@ -51,7 +68,7 @@ class AIState:
         # ────────────────────────────────────────────────────────────────────
 
         # ── AI Provider Management ───────────────────────────────────────────
-        self.current_provider: str = "mistral"  # default provider
+        self.current_provider: str = _default_provider()  # AI_PROVIDER, .aiswitch overrides until restart
         # ────────────────────────────────────────────────────────────────────
 
         # Configuration
@@ -363,8 +380,7 @@ class AIState:
     def set_provider(self, provider_name: str) -> bool:
         """Set the current AI provider."""
         provider_name = provider_name.lower()
-        valid_providers = ["mistral", "nvidia", "groq", "openrouter"]
-        if provider_name not in valid_providers:
+        if provider_name not in VALID_PROVIDERS:
             return False
         self.current_provider = provider_name
         return True

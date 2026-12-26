@@ -15,115 +15,23 @@
 # https://t.me/c/1220993104/500653
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
 
+import asyncio
 import os
-import random
-import textwrap
+import re
 import urllib
 from io import BytesIO
-
-import requests
-from PIL import Image, ImageDraw, ImageFont
 
 from userbot import Convert, catub
 
 from ..core.managers import edit_delete, edit_or_reply
-from ..helpers.functions import (
-    clippy,
-    deEmojify,
-    hide_inlinebot,
-    higlighted_text,
-    soft_deEmojify,
-    waifutxt,
-)
+from ..helpers.functions import clippy, hide_inlinebot, higlighted_text, soft_deEmojify
+from ..helpers.functions.stickertext import can_draw, find_style, render_sheet, render_sticker, style_list
 from ..helpers.utils import reply_id
 
 plugin_category = "fun"
 
-_FONT_RESOURCES_URL = (
-    "https://raw.githubusercontent.com/TgCatUB/CatUserbot-Resources/master/Resources/StickerFun/resources.txt"
-)
-_FALLBACK_FONT_URL = (
-    "https://github.com/TgCatUB/CatUserbot-Resources/blob/master/Resources/Spotify/ArialUnicodeMS.ttf?raw=true"
-)
-_LOCAL_FONT_PATH = "./temp/ArialUnicodeMS.ttf"
-
-
-def _is_valid_font(data: bytes) -> bool:
-    """Return True if bytes look like a usable TTF/OTF font (not HTML/error page)."""
-    if not data or len(data) < 4:
-        return False
-    head = data.lstrip()[:20].lower()
-    if head.startswith(b"<!doc") or head.startswith(b"<html") or head.startswith(b"<"):
-        return False
-    magic = data[:4]
-    return magic in (
-        b"\x00\x01\x00\x00",  # TrueType
-        b"OTTO",  # OpenType with CFF
-        b"true",
-        b"typ1",
-    )
-
-
-def _download_font_bytes(url: str, timeout: int = 15) -> bytes | None:
-    try:
-        resp = requests.get(url, timeout=timeout)
-        resp.raise_for_status()
-        if _is_valid_font(resp.content):
-            return resp.content
-    except Exception:
-        pass
-    return None
-
-
-def _load_local_font_bytes() -> bytes | None:
-    if not os.path.exists(_LOCAL_FONT_PATH):
-        return None
-    try:
-        with open(_LOCAL_FONT_PATH, "rb") as font_file:
-            data = font_file.read()
-        if _is_valid_font(data):
-            return data
-    except Exception:
-        pass
-    return None
-
-
-def _cache_font_bytes(data: bytes) -> None:
-    try:
-        if not os.path.isdir("./temp"):
-            os.mkdir("./temp")
-        with open(_LOCAL_FONT_PATH, "wb") as font_file:
-            font_file.write(data)
-    except Exception:
-        pass
-
-
-def _get_stcr_font_bytes() -> bytes:
-    """Pick a random remote font; retry and fall back if download is invalid."""
-    font_urls = []
-    try:
-        json_resp = requests.get(_FONT_RESOURCES_URL, timeout=15)
-        json_resp.raise_for_status()
-        font_urls = json_resp.json().get("fonts", [])
-    except Exception:
-        font_urls = []
-
-    candidates = list(font_urls)
-    random.shuffle(candidates)
-    if _FALLBACK_FONT_URL not in candidates:
-        candidates.append(_FALLBACK_FONT_URL)
-
-    for url in candidates:
-        data = _download_font_bytes(url)
-        if data:
-            _cache_font_bytes(data)
-            return data
-
-    local_data = _load_local_font_bytes()
-    if local_data:
-        return local_data
-
-    raise OSError("Could not load a valid font for sticker")
+_LIST_WORDS = ("list", "styles", "style", "all", "help")
+_SHEET_TEXT = "ሰላም Kitty"
 
 
 def file_checker(template):
@@ -140,85 +48,95 @@ def file_checker(template):
     return tempname, fontname
 
 
+def _style_help(cmd, family):
+    other = "clean (.stcr)" if family == "fancy" else "fancy (.sttxt)"
+    return {
+        "header": "Your text as a cool sticker: 18 styles, Amharic and English mixed freely.",
+        "description": (
+            f"With no style it picks a random {family} one; any style works with either command "
+            f"(the {other} ones too). Put -<style> first to choose. Emoji can't be drawn and are left out."
+        ),
+        "options": {
+            "-<name>/-<number>": style_list(),
+            "-list": "a picture of every style (with your text if you give one)",
+        },
+        "usage": [
+            f"{{tr}}{cmd} <text/reply>",
+            f"{{tr}}{cmd} -<style> <text/reply>",
+            f"{{tr}}{cmd} -list [text]",
+        ],
+        "examples": [
+            f"{{tr}}{cmd} ሰላም Kitty",
+            "{tr}sttxt -neon good night",
+            "{tr}stcr -bubble on my way",
+            "{tr}sttxt -3 እንኳን ደስ አለሽ",
+        ],
+    }
+
+
+async def _text_sticker(event, family):
+    "Shared by .sttxt and .stcr: parse -style, render off the event loop, send."
+    arg = (event.pattern_match.group(1) or "").strip()
+    style = None
+    picked = re.match(r"-([A-Za-z0-9]+)(?:\s+|$)", arg)  # "-_-" and the like stay text
+    if picked:
+        name = picked.group(1).lower()
+        arg = arg[picked.end():]
+        if name not in _LIST_WORDS:
+            style = find_style(name)
+            if style is None:
+                return await edit_delete(
+                    event,
+                    f"**No style** `{name}`.\n**Styles:** `{style_list()}`\nSee them: `.sttxt -list`",
+                    20,
+                )
+    reply = await event.get_reply_message()
+    text = arg or (reply.raw_text if reply else "") or ""
+    loop = asyncio.get_running_loop()
+    reply_to_id = await reply_id(event)
+    if picked and not style:  # -list
+        catevent = await edit_or_reply(event, "`Drawing every style...`")
+        sample = text if can_draw(text) else _SHEET_TEXT
+        sheet = await loop.run_in_executor(None, render_sheet, sample)
+        photo = BytesIO(sheet)
+        photo.name = "sticker-styles.jpg"
+        await event.client.send_file(
+            event.chat_id,
+            photo,
+            caption=f"**Sticker styles:** `{style_list()}`\n`.sttxt -neon text` · `.stcr -bubble text` · `-3` works too",
+            reply_to=reply_to_id,
+        )
+        return await catevent.delete()
+    if not text.strip():
+        return await edit_delete(event, "`Need text to write (or reply to a message)..`")
+    try:
+        data, _style = await loop.run_in_executor(None, render_sticker, text, style.key if style else None, family)
+    except ValueError:
+        return await edit_delete(event, "`Nothing I can draw there: emoji can't go on text stickers.`")
+    sticker = BytesIO(data)
+    sticker.name = "sticker.webp"
+    await event.delete()
+    await event.client.send_file(event.chat_id, sticker, reply_to=reply_to_id)
+
+
 @catub.cat_cmd(
-    pattern="(?:st|sttxt)(?:\s|$)([\s\S]*)",
+    pattern=r"(?:st|sttxt)(?:\s|$)([\s\S]*)",
     command=("sttxt", plugin_category),
-    info={
-        "header": "Anime that makes your writing fun.",
-        "usage": "{tr}sttxt <text>",
-        "examples": "{tr}sttxt hello",
-    },
+    info=_style_help("sttxt", "fancy"),
 )
-async def waifu(animu):
-    "Anime that makes your writing fun"
-    text = animu.pattern_match.group(1)
-    reply_to_id = await reply_id(animu)
-    if not text:
-        if animu.is_reply:
-            text = (await animu.get_reply_message()).message
-        else:
-            return await edit_or_reply(
-                animu, "`You haven't written any article, Waifu is going away.`"
-            )
-    text = deEmojify(text)
-    await animu.delete()
-    await waifutxt(text, animu.chat_id, reply_to_id, animu.client)
+async def waifu(event):
+    "Your text as a sticker, fancy style"
+    await _text_sticker(event, "fancy")
 
 
 @catub.cat_cmd(
-    pattern="stcr(?:\s|$)([\s\S]*)",
+    pattern=r"stcr(?:\s|$)([\s\S]*)",
     command=("stcr", plugin_category),
-    info={
-        "header": "your text as sticker.",
-        "usage": "{tr}stcr <text/reply>",
-        "examples": "{tr}stcr hello",
-    },
+    info=_style_help("stcr", "clean"),
 )
 async def sticklet(event):
-    "your text as sticker"
-    RGB = tuple(random.sample(range(255), 3))
-    reply_to_id = await reply_id(event)
-    sticktext = event.pattern_match.group(1)
-    reply = await event.get_reply_message()
-    if not sticktext and reply:
-        sticktext = reply.text
-    if not sticktext:
-        return await edit_delete(event, "`Need text to write..`")
-    sticktext = deEmojify(sticktext)
-    sticktext = textwrap.wrap(sticktext, width=10)
-    # converts back the list to a string
-    sticktext = "\n".join(sticktext)
-    image = Image.new("RGBA", (512, 512), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(image)
-    fontsize = 230
-    try:
-        font_bytes = _get_stcr_font_bytes()
-    except OSError:
-        return await edit_delete(event, "`Could not load font for sticker. Try again.`")
-    font = ImageFont.truetype(BytesIO(font_bytes), size=fontsize)
-
-    def _textsize(d, txt, f):
-        bbox = d.textbbox((0, 0), txt, font=f)
-        return bbox[2] - bbox[0], bbox[3] - bbox[1]
-
-    while _textsize(draw, sticktext, font) > (512, 512):
-        fontsize -= 3
-        font = ImageFont.truetype(BytesIO(font_bytes), size=fontsize)
-    width, height = _textsize(draw, sticktext, font)
-    draw.multiline_text(
-        ((512 - width) / 2, (512 - height) / 2), sticktext, font=font, fill=(RGB)
-    )
-    image_stream = BytesIO()
-    image_stream.name = "catuserbot.webp"
-    image.save(image_stream, "WebP")
-    image_stream.seek(0)
-    # finally, reply the sticker
-    await event.delete()
-    await event.client.send_file(
-        event.chat_id,
-        image_stream,
-        reply_to=reply_to_id,
-    )
+    "Your text as a sticker, clean style"
+    await _text_sticker(event, "clean")
 
 
 @catub.cat_cmd(
